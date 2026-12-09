@@ -24,7 +24,10 @@ public final class BoardFactory {
 
     /** A board set up for a new game. */
     public static Board standard() {
-        return fromFen(START_FEN);
+        Board board = fromFen(START_FEN);
+        // M8: a new game starts with every castling right.
+        board.setCastlingRights("KQkq");
+        return board;
     }
 
     /** An empty board, for tests that place only the pieces they care about. */

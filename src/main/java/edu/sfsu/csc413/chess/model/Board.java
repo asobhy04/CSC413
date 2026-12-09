@@ -1,11 +1,18 @@
 package edu.sfsu.csc413.chess.model;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 /**
- * Board stores which piece is on which square. That's it.
- * No printing and no move rules in here. An empty square is just null.
+ * Board stores which piece is on which square. An empty square is just null.
+ *
+ * <p>M8: it also stores the two things FEN keeps beside the pieces, because
+ * the pieces can't be asked for them any other way: the castling rights
+ * ("KQkq" style) and the en passant square (the square a pawn just skipped).
+ * No move rules in here; {@link #apply} and {@link #undo} only keep these two
+ * up to date.
  */
 public class Board {
 
@@ -13,8 +20,66 @@ public class Board {
     private final Piece[][] squares =
             new Piece[Position.BOARD_SIZE][Position.BOARD_SIZE];
 
-    /** makes an empty board */
+    /** Castling rights in FEN form, e.g. "KQkq", "Kq", or "" for none. */
+    private String castlingRights = "";
+
+    /** The square a pawn skipped on the last move, or null. */
+    private Position enPassantSquare;
+
+    /**
+     * The rights and en passant square from before each applied move, newest
+     * on top. undo pops one, so apply/undo must be called in matching pairs,
+     * last applied first undone, which is how Game and MoveGenerator use them.
+     */
+    private final Deque<SavedState> saved = new ArrayDeque<>();
+
+    private record SavedState(String castlingRights, Position enPassantSquare) {
+    }
+
+    /** makes an empty board, with no castling rights and no en passant square */
     public Board() {
+    }
+
+    /** Castling rights in FEN form ("KQkq", "Kq", ...), or "-" if none are left. */
+    public String castlingRights() {
+        return castlingRights.isEmpty() ? "-" : castlingRights;
+    }
+
+    /** True if this right ('K', 'Q', 'k' or 'q') has not been lost yet. */
+    public boolean hasCastlingRight(char right) {
+        return castlingRights.indexOf(right) >= 0;
+    }
+
+    /**
+     * Sets the castling rights from a FEN field like "KQkq" or "-".
+     *
+     * @throws IllegalArgumentException for any letter other than K, Q, k, q
+     */
+    public void setCastlingRights(String rights) {
+        if (rights.equals("-")) {
+            castlingRights = "";
+            return;
+        }
+        StringBuilder kept = new StringBuilder();
+        for (char right : "KQkq".toCharArray()) {
+            if (rights.indexOf(right) >= 0) {
+                kept.append(right);
+            }
+        }
+        if (kept.length() != rights.length()) {
+            throw new IllegalArgumentException("Bad castling rights: " + rights);
+        }
+        castlingRights = kept.toString();
+    }
+
+    /** The square a pawn skipped on the last move, or null if there isn't one. */
+    public Position enPassantSquare() {
+        return enPassantSquare;
+    }
+
+    /** Sets the en passant square; null means none. */
+    public void setEnPassantSquare(Position square) {
+        enPassantSquare = square;
     }
 
     /** returns the piece on that square, or null if nothing is there */
@@ -35,19 +100,85 @@ public class Board {
      * lifts the piece off "from" and sets it down on "to" (whatever was on "to"
      * is gone). doesn't check anything, Game decides if the move is allowed.
      * a promotion puts down the new piece instead of the pawn.
+     *
+     * <p>M8: also saves the castling rights and en passant square, then
+     * updates them for this move.
      */
     public void apply(Move move) {
+        saved.push(new SavedState(castlingRights, enPassantSquare));
+
         Piece arriving = move.isPromotion()
                 ? createPromoted(move.promotesTo(), move.moved().color())
                 : move.moved();
         place(move.from(), null);
         place(move.to(), arriving);
+
+        updateCastlingRights(move);
+        updateEnPassantSquare(move);
     }
 
-    /** puts "moved" back on "from" and "captured" (null for a quiet move) back on "to" */
+    /**
+     * puts "moved" back on "from" and "captured" (null for a quiet move) back on "to".
+     * M8: also puts back the castling rights and en passant square from before the move.
+     */
     public void undo(Move move) {
         place(move.from(), move.moved());
         place(move.to(), move.captured());
+
+        // null only if undo is called without a matching apply (some older
+        // tests place pieces by hand); then there is nothing to restore.
+        SavedState before = saved.poll();
+        if (before != null) {
+            castlingRights = before.castlingRights();
+            enPassantSquare = before.enPassantSquare();
+        }
+    }
+
+    /**
+     * A king move loses both of that side's rights. A move from or to a
+     * rook's starting corner loses that corner's right: either the rook left,
+     * or it was captured there (or was already gone).
+     */
+    private void updateCastlingRights(Move move) {
+        if (move.moved().type() == PieceType.KING) {
+            removeRights(move.moved().color() == Color.WHITE ? "KQ" : "kq");
+        }
+        removeRights(cornerRight(move.from()));
+        removeRights(cornerRight(move.to()));
+    }
+
+    /** The right tied to a rook's starting corner, or "" for any other square. */
+    private static String cornerRight(Position square) {
+        int last = Position.BOARD_SIZE - 1;
+        boolean kingside = square.file() == last;
+        if (!kingside && square.file() != 0) {
+            return "";
+        }
+        if (square.rank() == 0) {
+            return kingside ? "K" : "Q";   // h1 / a1
+        }
+        if (square.rank() == last) {
+            return kingside ? "k" : "q";   // h8 / a8
+        }
+        return "";
+    }
+
+    private void removeRights(String rights) {
+        if (castlingRights.isEmpty()) {
+            return;
+        }
+        for (char right : rights.toCharArray()) {
+            castlingRights = castlingRights.replace(String.valueOf(right), "");
+        }
+    }
+
+    /** Only a pawn that just moved two squares leaves an en passant square. */
+    private void updateEnPassantSquare(Move move) {
+        enPassantSquare = null;
+        int rankDistance = move.to().rank() - move.from().rank();
+        if (move.moved().type() == PieceType.PAWN && Math.abs(rankDistance) == 2) {
+            enPassantSquare = new Position(move.from().file(), move.from().rank() + rankDistance / 2);
+        }
     }
 
     /**

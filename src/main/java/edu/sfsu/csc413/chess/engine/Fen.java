@@ -3,6 +3,7 @@ package edu.sfsu.csc413.chess.engine;
 import edu.sfsu.csc413.chess.factory.BoardFactory;
 import edu.sfsu.csc413.chess.model.Board;
 import edu.sfsu.csc413.chess.model.Color;
+import edu.sfsu.csc413.chess.model.Position;
 
 /**
  * Builds a {@link Game} from a FEN string.
@@ -11,8 +12,9 @@ import edu.sfsu.csc413.chess.model.Color;
  * square, halfmove clock, move number. {@link BoardFactory#fromFen} already
  * reads the pieces; this class adds the side to move.
  *
- * <p>M8: the castling and en passant fields are not read yet, because the
- * engine has nowhere to keep them. The last two fields may be ignored.
+ * <p>M8: the castling rights (field 3) and en passant square (field 4) are
+ * stored on the {@link Board}. The last two fields, the halfmove clock and
+ * move number, are ignored.
  */
 public final class Fen {
 
@@ -32,6 +34,12 @@ public final class Fen {
 
         Board board = BoardFactory.fromFen(fields[0]);
         Color sideToMove = fields.length > 1 ? sideToMove(fields[1]) : Color.WHITE;
+        if (fields.length > 2) {
+            board.setCastlingRights(fields[2]);
+        }
+        if (fields.length > 3 && !fields[3].equals("-")) {
+            board.setEnPassantSquare(Position.parse(fields[3]));
+        }
 
         return new Game(board, sideToMove);
     }
