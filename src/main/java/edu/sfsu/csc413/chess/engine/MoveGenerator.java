@@ -43,6 +43,14 @@ public final class MoveGenerator {
     public static List<Move> legalMoves(Board board, Color color) {
         List<Move> legal = new ArrayList<>();
         for (Move move : pseudoLegalMoves(board, color)) {
+            // M8: a king may not castle out of check or through an attacked
+            // square. Landing in check is caught by the filter below, like
+            // any other move.
+            if (move.isCastle()
+                    && (isInCheck(board, color)
+                        || isAttacked(board, move.castlingRookTo(), color.opposite()))) {
+                continue;
+            }
             board.apply(move);
             boolean leavesKingInCheck = isInCheck(board, color);
             board.undo(move); // undo before trying the next one

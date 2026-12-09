@@ -113,6 +113,13 @@ public class Board {
         place(move.from(), null);
         place(move.to(), arriving);
 
+        // M8: a castle also jumps the rook over the king.
+        if (move.isCastle()) {
+            Piece rook = pieceAt(move.castlingRookFrom());
+            place(move.castlingRookFrom(), null);
+            place(move.castlingRookTo(), rook);
+        }
+
         updateCastlingRights(move);
         updateEnPassantSquare(move);
     }
@@ -124,6 +131,13 @@ public class Board {
     public void undo(Move move) {
         place(move.from(), move.moved());
         place(move.to(), move.captured());
+
+        // M8: put the castled rook back in its corner.
+        if (move.isCastle()) {
+            Piece rook = pieceAt(move.castlingRookTo());
+            place(move.castlingRookTo(), null);
+            place(move.castlingRookFrom(), rook);
+        }
 
         // null only if undo is called without a matching apply (some older
         // tests place pieces by hand); then there is nothing to restore.

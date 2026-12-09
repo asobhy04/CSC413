@@ -52,6 +52,27 @@ public record Move(Position from, Position to, Piece moved, Piece captured, Piec
     }
 
     /**
+     * M8: a castle is the only move where a king goes two files sideways, so
+     * that is how one is recognised. The rook's part of the move is worked
+     * out from this (see {@link #castlingRookFrom()} and
+     * {@link #castlingRookTo()}), not stored.
+     */
+    public boolean isCastle() {
+        return moved.type() == PieceType.KING && Math.abs(to.file() - from.file()) == 2;
+    }
+
+    /** For a castle: the rook's corner (h-file kingside, a-file queenside). */
+    public Position castlingRookFrom() {
+        int file = to.file() > from.file() ? Position.BOARD_SIZE - 1 : 0;
+        return new Position(file, from.rank());
+    }
+
+    /** For a castle: the square the king crosses, which is where the rook lands. */
+    public Position castlingRookTo() {
+        return new Position((from.file() + to.file()) / 2, from.rank());
+    }
+
+    /**
      * This move in the long algebraic notation the console UI reads and writes,
      * e.g. {@code "e2e4"} or {@code "e7e8q"} for a promotion.
      */
