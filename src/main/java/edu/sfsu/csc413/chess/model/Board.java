@@ -113,6 +113,11 @@ public class Board {
         place(move.from(), null);
         place(move.to(), arriving);
 
+        // M8: en passant removes the pawn beside, not one on the landing square.
+        if (move.enPassant()) {
+            place(move.capturedSquare(), null);
+        }
+
         // M8: a castle also jumps the rook over the king.
         if (move.isCastle()) {
             Piece rook = pieceAt(move.castlingRookFrom());
@@ -130,7 +135,10 @@ public class Board {
      */
     public void undo(Move move) {
         place(move.from(), move.moved());
-        place(move.to(), move.captured());
+        // M8: for en passant the landing square was empty, and the captured
+        // pawn goes back beside it. For every other move these are the same.
+        place(move.to(), null);
+        place(move.capturedSquare(), move.captured());
 
         // M8: put the castled rook back in its corner.
         if (move.isCastle()) {

@@ -14,9 +14,9 @@ import java.util.List;
  * the irregular case costs one class, not a special case in every method that
  * touches a piece.
  *
- * <p>En passant is not handled here. Like castling, it depends on the previous
- * move rather than on the current board, so it waits for Week 15 when
- * {@code Game} owns the move history.
+ * <p>M8: en passant is handled here too. It depends on the previous move, but
+ * the board now remembers the one fact it needs (the en passant square), so
+ * this class still only needs the board.
  */
 public class Pawn extends Piece {
 
@@ -67,10 +67,26 @@ public class Pawn extends Piece {
                 } else {
                     moves.add(Move.capture(from, diag, this, target));
                 }
+            } else if (target == null && diag.equals(board.enPassantSquare())) {
+                addEnPassant(board, moves, from, diag);
             }
         }
 
         return moves;
+    }
+
+    /**
+     * M8: the board's en passant square is the one an enemy pawn just
+     * skipped, so that pawn is beside us, on our rank, in the target's file.
+     * The board clears the square after every other move, which is what
+     * makes this legal only on the very next move.
+     */
+    private void addEnPassant(Board board, List<Move> moves, Position from, Position to) {
+        Position besideUs = new Position(to.file(), from.rank());
+        Piece skipped = board.pieceAt(besideUs);
+        if (skipped != null && skipped.type() == PieceType.PAWN && skipped.color() != color()) {
+            moves.add(Move.enPassant(from, to, this, skipped));
+        }
     }
 
     // reaching the last rank = 4 moves (queen, rook, bishop, knight)

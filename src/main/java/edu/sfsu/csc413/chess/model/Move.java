@@ -19,8 +19,32 @@ package edu.sfsu.csc413.chess.model;
  * @param moved       the piece that moved
  * @param captured    the piece removed by this move, or null for a quiet move
  * @param promotesTo  the type a pawn became, or null if this is not a promotion
+ * @param enPassant   M8: true if this is an en passant capture, where the
+ *                    captured pawn is beside {@code from}, not on {@code to}
  */
-public record Move(Position from, Position to, Piece moved, Piece captured, PieceType promotesTo) {
+public record Move(Position from, Position to, Piece moved, Piece captured, PieceType promotesTo,
+                   boolean enPassant) {
+
+    /** Every move that isn't en passant, as before M8. */
+    public Move(Position from, Position to, Piece moved, Piece captured, PieceType promotesTo) {
+        this(from, to, moved, captured, promotesTo, false);
+    }
+
+    /**
+     * M8: a pawn capturing a pawn that just moved two squares. It lands on
+     * the skipped square, and {@code captured} is removed from beside it.
+     */
+    public static Move enPassant(Position from, Position to, Piece moved, Piece captured) {
+        return new Move(from, to, moved, captured, null, true);
+    }
+
+    /**
+     * Where the captured piece stood. The same as {@code to}, except for en
+     * passant, where it is the square beside {@code from} on the same rank.
+     */
+    public Position capturedSquare() {
+        return enPassant ? new Position(to.file(), from.rank()) : to;
+    }
 
     /**
      * A move to an empty square.
